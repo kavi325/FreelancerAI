@@ -228,8 +228,7 @@ try {
             <a href="freelancers.php" class="sidebar-link active"><span>♧</span> Freelancers</a>
             <a href="clients.php" class="sidebar-link"><span>♧</span> Clients</a>
             <a href="projects.php" class="sidebar-link"><span>▣</span> Projects</a>
-            <a href="proposals.php" class="sidebar-link"><span>▤</span> Proposals</a>
-            <a href="assignments.php" class="sidebar-link"><span>▧</span> Assignments</a>
+
         </div>
 
         <div class="sidebar-section">
@@ -237,7 +236,7 @@ try {
             <a href="management.php" class="sidebar-link"><span>♙</span> Management</a>
             <a href="administrators.php" class="sidebar-link"><span>♜</span> Super Admins</a>
             <a href="services.php" class="sidebar-link"><span>✧</span> AI Services</a>
-            <a href="skills.php" class="sidebar-link"><span>◇</span> AI Skills</a>
+
         </div>
 
         <div class="sidebar-section">

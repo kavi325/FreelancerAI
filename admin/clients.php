@@ -75,6 +75,7 @@ try {
     ");
 
     $clients = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
 } catch (PDOException $e) {
     $message = "Unable to load client information. Please check the database.";
     $messageType = "error";
@@ -90,7 +91,9 @@ function escapeClient($value) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Clients | FreelancerAI Administration</title>
+
     <link rel="stylesheet" href="../assets/css/admin.css">
 
     <style>
@@ -110,6 +113,7 @@ function escapeClient($value) {
 
         .clients-heading p {
             color: #718096;
+            font-size: 14px;
         }
 
         .client-stats {
@@ -196,12 +200,12 @@ function escapeClient($value) {
             font-weight: 600;
         }
 
-        .status-active {
+        .client-status.status-active {
             background: #DCFCE7;
             color: #15803D;
         }
 
-        .status-inactive {
+        .client-status.status-inactive {
             background: #FEE2E2;
             color: #B91C1C;
         }
@@ -269,46 +273,92 @@ function escapeClient($value) {
 <div class="admin-layout">
 
     <aside class="admin-sidebar">
-        <div class="sidebar-brand">
-            <h2>Freelancer<span>AI</span></h2>
-            <p>ADMINISTRATION</p>
+
+        <div class="admin-brand">
+            <a href="dashboard.php">Freelancer<span>AI</span></a>
+            <small>ADMINISTRATION</small>
         </div>
 
         <div class="sidebar-section">
-            <p>MAIN MENU</p>
-            <a href="dashboard.php">Dashboard</a>
-            <a href="users.php">All Users</a>
-            <a href="freelancers.php">Freelancers</a>
-            <a href="clients.php" class="active">Clients</a>
-            <a href="projects.php">Projects</a>
-            <a href="proposals.php">Proposals</a>
-            <a href="assignments.php">Assignments</a>
-            <a href="payments.php">Payments</a>
-            <a href="reviews.php">Reviews</a>
+            <span class="sidebar-label">MAIN MENU</span>
+
+            <a href="dashboard.php" class="sidebar-link">
+                <span>▦</span>Dashboard
+            </a>
+
+            <a href="users.php" class="sidebar-link">
+                <span>♟</span>All Users
+            </a>
+
+            <a href="freelancers.php" class="sidebar-link">
+                <span>♧</span>Freelancers
+            </a>
+
+            <a href="clients.php" class="sidebar-link active">
+                <span>♧</span>Clients
+            </a>
+
+            <a href="projects.php" class="sidebar-link">
+                <span>▣</span>Projects
+            </a>
+
         </div>
 
         <div class="sidebar-section">
-            <p>PLATFORM CONTROL</p>
-            <a href="management.php">Management</a>
-            <a href="administrators.php">Super Admins</a>
-            <a href="services.php">AI Services</a>
-            <a href="skills.php">AI Skills</a>
-            <a href="system_settings.php">System Settings</a>
+            <span class="sidebar-label">PLATFORM CONTROL</span>
+
+            <a href="management.php" class="sidebar-link">
+                <span>♙</span>Management
+            </a>
+
+            <a href="administrators.php" class="sidebar-link">
+                <span>♜</span>Super Admins
+            </a>
+
+            <a href="services.php" class="sidebar-link">
+                <span>✧</span>AI Services
+            </a>
+
+
+            
+            <a href="payments.php" class="sidebar-link">
+                <span>▤</span>Payments
+            </a>
+
+            <a href="reviews.php" class="sidebar-link">
+                <span>☆</span>Reviews
+            </a>
+
+            <a href="system_settings.php" class="sidebar-link">
+                <span>⚙</span>System Settings
+            </a>
         </div>
+
     </aside>
 
     <main class="admin-main">
 
         <header class="admin-topbar">
+
             <div>
-                <span>Administration / Client Management</span>
-                <h2>Clients</h2>
+                <div class="breadcrumb">
+                    Administration / Client Management
+                </div>
+
+                <h1>Clients</h1>
             </div>
 
-            <div class="admin-profile">
-                <span>● System Administrator</span>
-                <div class="admin-avatar">S</div>
+            <div class="topbar-right">
+
+                <div class="admin-status">
+                    <span></span>
+                    System Administrator
+                </div>
+
+                <div class="topbar-avatar">S</div>
+
             </div>
+
         </header>
 
         <section class="clients-content">
@@ -369,10 +419,12 @@ function escapeClient($value) {
                             <?php foreach ($clients as $client): ?>
 
                                 <tr>
+
                                     <td>
                                         <div class="client-name">
                                             <?= escapeClient($client["full_name"]) ?>
                                         </div>
+
                                         <div class="client-email">
                                             <?= escapeClient($client["email"]) ?>
                                         </div>
@@ -392,27 +444,52 @@ function escapeClient($value) {
 
                                     <td>
                                         <?php if ($client["account_status"] === "active"): ?>
-                                            <span class="client-status status-active">Active</span>
+                                            <span class="client-status status-active">
+                                                Active
+                                            </span>
                                         <?php else: ?>
-                                            <span class="client-status status-inactive">Inactive</span>
+                                            <span class="client-status status-inactive">
+                                                Inactive
+                                            </span>
                                         <?php endif; ?>
                                     </td>
 
                                     <td>
                                         <form method="POST" onsubmit="return confirm('Are you sure you want to change this client account status?');">
-                                            <input type="hidden" name="user_id" value="<?= (int) $client["user_id"] ?>">
+
+                                            <input
+                                                type="hidden"
+                                                name="user_id"
+                                                value="<?= (int) $client["user_id"] ?>"
+                                            >
 
                                             <?php if ($client["account_status"] === "active"): ?>
-                                                <button type="submit" name="action" value="deactivate" class="client-action deactivate-button">
+
+                                                <button
+                                                    type="submit"
+                                                    name="action"
+                                                    value="deactivate"
+                                                    class="client-action deactivate-button"
+                                                >
                                                     Deactivate
                                                 </button>
+
                                             <?php else: ?>
-                                                <button type="submit" name="action" value="activate" class="client-action activate-button">
+
+                                                <button
+                                                    type="submit"
+                                                    name="action"
+                                                    value="activate"
+                                                    class="client-action activate-button"
+                                                >
                                                     Activate
                                                 </button>
+
                                             <?php endif; ?>
+
                                         </form>
                                     </td>
+
                                 </tr>
 
                             <?php endforeach; ?>
@@ -434,6 +511,11 @@ function escapeClient($value) {
             </div>
 
         </section>
+
+        <footer class="admin-footer">
+            <span>FreelancerAI Administration</span>
+            <span>Client Management</span>
+        </footer>
 
     </main>
 

@@ -249,23 +249,28 @@ function pageUrl($pageNumber) {
             <a href="freelancers.php" class="sidebar-link"><span>♧</span> Freelancers</a>
             <a href="clients.php" class="sidebar-link"><span>♧</span> Clients</a>
             <a href="projects.php" class="sidebar-link"><span>▣</span> Projects</a>
-            <a href="proposals.php" class="sidebar-link"><span>▤</span> Proposals</a>
-            <a href="assignments.php" class="sidebar-link"><span>▧</span> Assignments</a>
+
         </div>
 
         <div class="sidebar-section">
             <span class="sidebar-label">PLATFORM CONTROL</span>
-            <a href="management.php" class="sidebar-link"><span>♙</span> Management</a>
-            <a href="administrators.php" class="sidebar-link"><span>♜</span> Super Admins</a>
-            <a href="services.php" class="sidebar-link"><span>✧</span> AI Services</a>
-            <a href="skills.php" class="sidebar-link"><span>◇</span> AI Skills</a>
+            <a href="management.php" class="sidebar-link">
+                <span>♙</span> Management</a>
+            <a href="administrators.php" class="sidebar-link">
+                <span>♜</span> Super Admins</a>
+            <a href="services.php" class="sidebar-link">
+                <span>✧</span> AI Services</a>
+
         </div>
 
         <div class="sidebar-section">
             <span class="sidebar-label">FINANCIAL CONTROL</span>
-            <a href="payments.php" class="sidebar-link"><span>▤</span> Payments</a>
-            <a href="reviews.php" class="sidebar-link"><span>☆</span> Reviews</a>
-            <a href="system_settings.php" class="sidebar-link"><span>⚙</span> System Settings</a>
+            <a href="payments.php" class="sidebar-link">
+                <span>▤</span> Payments</a>
+            <a href="reviews.php" class="sidebar-link">
+                <span>☆</span> Reviews</a>
+            <a href="system_settings.php" class="sidebar-link">
+                <span>⚙</span> System Settings</a>
         </div>
 
         <div class="sidebar-bottom">

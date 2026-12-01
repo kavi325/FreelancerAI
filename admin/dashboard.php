@@ -129,13 +129,7 @@ function formatCurrency($amount) {
                 <span>▣</span> Projects
             </a>
 
-            <a href="proposals.php" class="sidebar-link">
-                <span>▤</span> Proposals
-            </a>
 
-            <a href="assignments.php" class="sidebar-link">
-                <span>▧</span> Assignments
-            </a>
         </div>
 
         <div class="sidebar-section">
@@ -153,9 +147,7 @@ function formatCurrency($amount) {
                 <span>✧</span> AI Services
             </a>
 
-            <a href="skills.php" class="sidebar-link">
-                <span>◇</span> AI Skills
-            </a>
+
         </div>
 
         <div class="sidebar-section">
