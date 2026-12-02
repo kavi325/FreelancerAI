@@ -287,9 +287,15 @@ The main application workflow follows these stages:
 
 **FreelancerAI** is developed as a university software development project.
 
-**Developed by:** [Add Team Member Names]
+**Developed by:**   Member 1 : K.G.K.N.Kaleekotuwa – 27106086
+                    Member 2 : W.S De Silva - 27106084
+                    Member 3 : Joannah Stephen - 27109121
+                    Member 4 : Chathuni Vimendika - 27109116
+                    Member 5 : Shashiru Kavindi Jayawardena - 27109013
+                    Member 6 : J.P.S.V. Thilakarathne - 27109017
 
-**Institution:** NSBM Green University
+
+**Institution:** NSBM Green University, University of Plymouth UK
 
 ---
 
