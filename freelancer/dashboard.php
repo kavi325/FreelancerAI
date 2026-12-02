@@ -2,7 +2,7 @@
 <?php
 session_start();
 
-if (!isset($_SESSION['user_id'])) {
+if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'freelancer') {
     header("Location: ../auth/login.php");
     exit();
 }
@@ -17,7 +17,7 @@ $userQuery = $pdo->prepare("
            f.hourly_rate, f.availability_status,
            f.biography
     FROM `USER` u
-    LEFT JOIN FREELANCER f ON u.user_id = f.user_id
+    INNER JOIN FREELANCER f ON u.user_id = f.user_id
     WHERE u.user_id = ?
 ");
 
@@ -61,6 +61,24 @@ $activeQuery = $pdo->prepare("
 ");
 $activeQuery->execute([$userId]);
 $activeAssignments = $activeQuery->fetchColumn();
+
+$myAssignmentsQuery = $pdo->prepare("
+    SELECT
+        a.assignment_id,
+        a.assignment_status,
+        a.agreed_amount,
+        a.start_date,
+        p.project_title,
+        p.project_status
+    FROM ASSIGNMENT a
+    INNER JOIN PROPOSAL pr ON a.proposal_id = pr.proposal_id
+    INNER JOIN PROJECT p ON pr.project_id = p.project_id
+    WHERE pr.user_id = ?
+    ORDER BY a.assigned_at DESC
+    LIMIT 5
+");
+$myAssignmentsQuery->execute([$userId]);
+$myAssignments = $myAssignmentsQuery->fetchAll();
 
 $skillQuery = $pdo->prepare("
     SELECT COUNT(*) FROM FREELANCER_SKILL WHERE user_id = ?
@@ -204,18 +222,21 @@ $firstName = explode(' ', trim($user['full_name']))[0];
         }
 
         .proposal-item,
-        .project-item {
+        .project-item,
+        .assignment-item {
             padding: 17px 0;
             border-bottom: 1px solid #E7EEF4;
         }
 
         .proposal-item:last-child,
-        .project-item:last-child {
+        .project-item:last-child,
+        .assignment-item:last-child {
             border-bottom: none;
         }
 
         .proposal-item h3,
-        .project-item h3 {
+        .project-item h3,
+        .assignment-item h3 {
             color: #023E8A;
             font-size: 16px;
             margin: 0 0 9px;
@@ -246,7 +267,8 @@ $firstName = explode(' ', trim($user['full_name']))[0];
         }
 
         .status.accepted,
-        .status.completed {
+        .status.completed,
+        .status.in_progress {
             background: #DDF7E8;
             color: #187344;
         }
@@ -330,6 +352,29 @@ $firstName = explode(' ', trim($user['full_name']))[0];
             text-align: center;
             padding: 25px 10px;
             font-size: 14px;
+        }
+
+        .assignment-action {
+            display: inline-block;
+            margin-top: 12px;
+            padding: 9px 15px;
+            background: #0077B6;
+            color: #FFFFFF;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 5px;
+        }
+
+        .assignment-action:hover {
+            background: #023E8A;
+        }
+
+        .assignment-action.completed {
+            background: #DDF7E8;
+            color: #187344;
+            cursor: default;
+            pointer-events: none;
         }
 
         @media (max-width: 900px) {
@@ -417,6 +462,7 @@ $firstName = explode(' ', trim($user['full_name']))[0];
                 <div class="dashboard-panel">
                     <div class="panel-heading">
                         <h2>Recent Proposals</h2>
+                        <a href="../proposals/my_proposals.php">View All</a>
                     </div>
 
                     <?php if ($recentProposals): ?>
@@ -442,6 +488,61 @@ $firstName = explode(' ', trim($user['full_name']))[0];
 
                         <div class="empty-state">
                             You haven't submitted any proposals yet.
+                        </div>
+
+                    <?php endif; ?>
+                </div>
+
+                <div class="dashboard-panel">
+                    <div class="panel-heading">
+                        <h2>My Assignments</h2>
+                        <a href="../assignments/my_assignments.php">View All</a>
+                    </div>
+
+                    <?php if ($myAssignments): ?>
+
+                        <?php foreach ($myAssignments as $assignment): ?>
+
+                            <div class="assignment-item">
+                                <h3><?= e($assignment['project_title']) ?></h3>
+
+                                <div class="proposal-meta">
+                                    <span>Assignment #<?= (int)$assignment['assignment_id'] ?></span>
+
+                                    <span>
+                                        Rs. <?= number_format((float)$assignment['agreed_amount'], 2) ?>
+                                    </span>
+
+                                    <span class="status <?= e(strtolower($assignment['assignment_status'])) ?>">
+                                        <?= e(ucwords(str_replace('_', ' ', $assignment['assignment_status']))) ?>
+                                    </span>
+                                </div>
+
+                                <?php if ($assignment['assignment_status'] === 'in_progress' || $assignment['assignment_status'] === 'active'): ?>
+
+                                    <a
+                                        href="../assignments/submit_work.php?id=<?= (int)$assignment['assignment_id'] ?>"
+                                        class="assignment-action"
+                                    >
+                                        Submit Completed Work
+                                    </a>
+
+                                <?php elseif ($assignment['assignment_status'] === 'completed'): ?>
+
+                                    <span class="assignment-action completed">
+                                        Work Submitted
+                                    </span>
+
+                                <?php endif; ?>
+
+                            </div>
+
+                        <?php endforeach; ?>
+
+                    <?php else: ?>
+
+                        <div class="empty-state">
+                            You don't have any assignments yet.
                         </div>
 
                     <?php endif; ?>
@@ -529,6 +630,7 @@ $firstName = explode(' ', trim($user['full_name']))[0];
                         <a href="../projects/browse.php">Explore Available Projects</a>
                         <a href="skills.php">Manage My AI Skills</a>
                         <a href="profile.php">Update Professional Profile</a>
+                        <a href="../assignments/my_assignments.php">View My Assignments</a>
                     </div>
                 </div>
 

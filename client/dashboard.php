@@ -24,6 +24,8 @@
         <a href="../proposals/manage.php">Proposals</a>
         <a href="../assignments/my_assignments.php">Assignments</a>
         <a href="profile.php">My Profile</a>
+        <a href="my_assignments.php">My Assignments</a>
+        <a href="../payments/history.php">Payment</a>
     </div>
 </nav>
 
