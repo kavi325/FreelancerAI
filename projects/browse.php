@@ -2,67 +2,121 @@
 <?php
 session_start();
 
-require_once '../config/database.php';
+require_once __DIR__ . "/../config/database.php";
 
-if (!isset($_SESSION['user_id'])) {
+if (!isset($_SESSION["user_id"]) || ($_SESSION["role"] ?? "") !== "freelancer") {
     header("Location: ../auth/login.php");
-    exit();
+    exit;
 }
 
-$search = trim($_GET['search'] ?? '');
-$skill = trim($_GET['skill'] ?? '');
-$sort = $_GET['sort'] ?? 'newest';
+$userId = (int) $_SESSION["user_id"];
 
-$allowedSort = [
-    'newest' => 'p.created_at DESC',
-    'deadline' => 'p.deadline ASC',
-    'budget_low' => 'p.budget_min ASC',
-    'budget_high' => 'p.budget_max DESC'
+$freelancerCheck = $pdo->prepare("SELECT user_id FROM FREELANCER WHERE user_id = ?");
+$freelancerCheck->execute([$userId]);
+
+if (!$freelancerCheck->fetch()) {
+    header("Location: ../auth/login.php");
+    exit;
+}
+
+if (!function_exists("e")) {
+    function e($value) {
+        return htmlspecialchars((string) $value, ENT_QUOTES, "UTF-8");
+    }
+}
+
+$search = trim($_GET["search"] ?? "");
+$skillId = filter_input(INPUT_GET, "skill_id", FILTER_VALIDATE_INT);
+$minimumBudget = trim($_GET["minimum_budget"] ?? "");
+$maximumBudget = trim($_GET["maximum_budget"] ?? "");
+
+$skillsQuery = $pdo->query("SELECT skill_id, skill_name FROM AI_SKILL ORDER BY skill_name ASC");
+$skills = $skillsQuery->fetchAll(PDO::FETCH_ASSOC);
+
+$sql = "
+    SELECT
+        p.project_id,
+        p.project_title,
+        p.project_description,
+        p.budget_min,
+        p.budget_max,
+        p.deadline,
+        p.created_at,
+        u.full_name AS client_name,
+        c.organization_name,
+        c.country,
+        (
+            SELECT GROUP_CONCAT(DISTINCT s.skill_name ORDER BY s.skill_name SEPARATOR ', ')
+            FROM PROJECT_REQUIREMENT pr
+            INNER JOIN AI_SKILL s ON s.skill_id = pr.skill_id
+            WHERE pr.project_id = p.project_id
+        ) AS required_skills,
+        EXISTS (
+            SELECT 1
+            FROM PROPOSAL proposal
+            WHERE proposal.project_id = p.project_id
+            AND proposal.user_id = :freelancer_id
+        ) AS already_applied
+    FROM PROJECT p
+    INNER JOIN USER_PROJECT up ON up.project_id = p.project_id
+    INNER JOIN USER u ON u.user_id = up.user_id
+    LEFT JOIN CLIENT c ON c.user_id = up.user_id
+    WHERE p.project_status = 'open'
+    AND (p.deadline IS NULL OR p.deadline >= CURDATE())
+";
+
+$params = [
+    ":freelancer_id" => $userId
 ];
 
-$orderBy = $allowedSort[$sort] ?? $allowedSort['newest'];
+if ($search !== "") {
+    $sql .= "
+        AND (
+            p.project_title LIKE :search_title
+            OR p.project_description LIKE :search_description
+            OR u.full_name LIKE :search_client
+            OR c.organization_name LIKE :search_organization
+        )
+    ";
 
-$sql = "SELECT 
-            p.project_id,
-            p.title,
-            p.description,
-            p.budget_min,
-            p.budget_max,
-            p.deadline,
-            p.status,
-            p.created_at
-        FROM PROJECT p
-        WHERE p.status = :status";
+    $searchValue = "%" . $search . "%";
 
-$params = [':status' => 'Open'];
-
-if ($search !== '') {
-    $sql .= " AND (p.title LIKE :search OR p.description LIKE :search)";
-    $params[':search'] = "%$search%";
+    $params[":search_title"] = $searchValue;
+    $params[":search_description"] = $searchValue;
+    $params[":search_client"] = $searchValue;
+    $params[":search_organization"] = $searchValue;
 }
 
-if ($skill !== '') {
-    $sql .= " AND EXISTS (
-        SELECT 1
-        FROM PROJECT_REQUIREMENT pr
-        INNER JOIN AI_SKILL s
-        ON pr.skill_id = s.skill_id
-        WHERE pr.project_id = p.project_id
-        AND s.skill_name = :skill
-    )";
-    $params[':skill'] = $skill;
+if ($skillId && $skillId > 0) {
+    $sql .= "
+        AND EXISTS (
+            SELECT 1
+            FROM PROJECT_REQUIREMENT pr_filter
+            WHERE pr_filter.project_id = p.project_id
+            AND pr_filter.skill_id = :skill_id
+        )
+    ";
+
+    $params[":skill_id"] = $skillId;
 }
 
-$sql .= " ORDER BY $orderBy";
+if ($minimumBudget !== "" && is_numeric($minimumBudget) && (float) $minimumBudget >= 0) {
+    $sql .= " AND p.budget_max >= :minimum_budget";
+    $params[":minimum_budget"] = (float) $minimumBudget;
+}
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$projects = $stmt->fetchAll(PDO::FETCH_ASSOC);
+if ($maximumBudget !== "" && is_numeric($maximumBudget) && (float) $maximumBudget >= 0) {
+    $sql .= " AND p.budget_min <= :maximum_budget";
+    $params[":maximum_budget"] = (float) $maximumBudget;
+}
 
-$skillQuery = $pdo->query(
-    "SELECT DISTINCT skill_name FROM AI_SKILL ORDER BY skill_name"
-);
-$skills = $skillQuery->fetchAll(PDO::FETCH_COLUMN);
+$sql .= " ORDER BY p.created_at DESC";
+
+$projectsQuery = $pdo->prepare($sql);
+$projectsQuery->execute($params);
+$projects = $projectsQuery->fetchAll(PDO::FETCH_ASSOC);
+
+$freelancerName = $_SESSION["full_name"] ?? "Freelancer";
 ?>
 
 <!DOCTYPE html>
@@ -71,165 +125,290 @@ $skills = $skillQuery->fetchAll(PDO::FETCH_COLUMN);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Browse Projects | FreelancerAI</title>
-
     <link rel="stylesheet" href="../assets/css/style.css">
 
     <style>
         .browse-container {
-            max-width: 1250px;
-            margin: 40px auto;
-            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 45px 24px 70px;
         }
 
-        .browse-header {
+        .browse-heading {
             margin-bottom: 30px;
         }
 
-        .browse-header h1 {
+        .browse-heading h1 {
             color: #03045E;
-            font-size: 32px;
-            margin-bottom: 10px;
+            font-size: 30px;
+            margin-bottom: 8px;
         }
 
-        .browse-header p {
-            color: #64748b;
+        .browse-heading p {
+            color: #718096;
+            font-size: 15px;
         }
 
-        .filter-section {
-            background: white;
+        .browse-layout {
+            display: grid;
+            grid-template-columns: 260px minmax(0, 1fr);
+            gap: 25px;
+            align-items: start;
+        }
+
+        .filter-panel {
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 14px;
             padding: 22px;
-            border: 1px solid #e2e8f0;
-            margin-bottom: 30px;
+        }
+
+        .filter-panel h2 {
+            color: #03045E;
+            font-size: 18px;
+            margin-bottom: 22px;
+        }
+
+        .filter-group {
+            margin-bottom: 18px;
+        }
+
+        .filter-group label {
+            display: block;
+            color: #263445;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .filter-group input,
+        .filter-group select {
+            width: 100%;
+            padding: 11px 12px;
+            border: 1px solid #DCE4EC;
+            border-radius: 8px;
+            background: #FFFFFF;
+            color: #263445;
+            font-size: 13px;
+            outline: none;
+        }
+
+        .filter-group input:focus,
+        .filter-group select:focus {
+            border-color: #0096C7;
+        }
+
+        .filter-actions {
             display: flex;
-            gap: 15px;
-            flex-wrap: wrap;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 22px;
         }
 
-        .filter-section input,
-        .filter-section select {
-            flex: 1;
-            min-width: 170px;
-            padding: 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 5px;
-            font-size: 14px;
-        }
-
-        .search-btn {
-            background: #0077B6;
-            color: white;
+        .filter-button {
+            display: block;
+            width: 100%;
             border: none;
-            padding: 12px 25px;
+            border-radius: 8px;
+            padding: 12px;
+            background: #0077B6;
+            color: #FFFFFF;
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
             cursor: pointer;
-            border-radius: 5px;
+            text-decoration: none;
         }
 
-        .search-btn:hover {
+        .filter-button:hover {
             background: #023E8A;
         }
 
-        .project-count {
-            color: #023E8A;
-            font-weight: bold;
-            margin-bottom: 20px;
+        .clear-button {
+            display: block;
+            padding: 10px;
+            color: #718096;
+            font-size: 13px;
+            text-align: center;
+            text-decoration: none;
         }
 
-        .project-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 22px;
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 18px;
+        }
+
+        .results-header h2 {
+            color: #03045E;
+            font-size: 19px;
+        }
+
+        .results-count {
+            color: #718096;
+            font-size: 13px;
+        }
+
+        .project-list {
+            display: flex;
+            flex-direction: column;
+            gap: 17px;
         }
 
         .project-card {
-            background: white;
-            border: 1px solid #e2e8f0;
-            padding: 25px;
-            border-radius: 8px;
-            transition: 0.3s;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 13px;
+            padding: 23px;
+            transition: border-color 0.2s, transform 0.2s;
         }
 
         .project-card:hover {
-            box-shadow: 0 5px 18px rgba(0,0,0,0.08);
-            transform: translateY(-3px);
+            border-color: #90E0EF;
+            transform: translateY(-2px);
         }
 
-        .project-card h2 {
+        .project-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 15px;
+        }
+
+        .project-card h3 {
             color: #03045E;
-            font-size: 21px;
-            margin-bottom: 12px;
+            font-size: 18px;
+            margin-bottom: 7px;
+        }
+
+        .client-info {
+            color: #718096;
+            font-size: 13px;
+        }
+
+        .project-budget {
+            color: #0077B6;
+            font-size: 16px;
+            font-weight: 700;
+            white-space: nowrap;
         }
 
         .project-description {
-            color: #64748b;
+            color: #526174;
+            font-size: 14px;
             line-height: 1.7;
-            margin-bottom: 20px;
+            margin: 18px 0;
+            overflow-wrap: anywhere;
         }
 
-        .project-info {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-            padding: 15px 0;
-            border-top: 1px solid #e2e8f0;
-            border-bottom: 1px solid #e2e8f0;
+        .skill-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 18px;
         }
 
-        .info-label {
-            color: #64748b;
-            font-size: 13px;
-            margin-bottom: 5px;
-        }
-
-        .info-value {
-            color: #023E8A;
-            font-weight: bold;
-        }
-
-        .project-status {
-            display: inline-block;
-            background: #CAF0F8;
-            color: #023E8A;
-            padding: 6px 12px;
+        .skill-tag {
+            background: #EAF8FC;
+            color: #0077B6;
             border-radius: 20px;
+            padding: 6px 11px;
             font-size: 12px;
-            margin-bottom: 15px;
+            font-weight: 600;
         }
 
-        .view-btn {
+        .no-skills {
+            color: #A0AEC0;
+            font-size: 12px;
+        }
+
+        .project-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            color: #718096;
+            font-size: 12px;
+            padding-top: 15px;
+            border-top: 1px solid #EDF1F5;
+        }
+
+        .project-card-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .project-action {
             display: inline-block;
+            padding: 10px 17px;
+            border-radius: 8px;
             background: #0077B6;
-            color: white;
-            padding: 11px 20px;
+            color: #FFFFFF;
             text-decoration: none;
-            border-radius: 5px;
-            margin-top: 20px;
+            font-size: 13px;
+            font-weight: 600;
         }
 
-        .view-btn:hover {
+        .project-action:hover {
             background: #023E8A;
         }
 
-        .empty-state {
-            background: white;
-            text-align: center;
-            padding: 50px 20px;
-            border: 1px solid #e2e8f0;
-            color: #64748b;
-            grid-column: 1 / -1;
+        .applied-label {
+            display: inline-block;
+            padding: 9px 14px;
+            border-radius: 8px;
+            background: #E6F7EE;
+            color: #218653;
+            font-size: 12px;
+            font-weight: 700;
         }
 
-        @media(max-width: 768px) {
-            .project-grid {
+        .empty-state {
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 13px;
+            padding: 55px 20px;
+            text-align: center;
+        }
+
+        .empty-state h3 {
+            color: #03045E;
+            margin-bottom: 9px;
+        }
+
+        .empty-state p {
+            color: #718096;
+            font-size: 14px;
+        }
+
+        @media (max-width: 800px) {
+            .browse-layout {
                 grid-template-columns: 1fr;
             }
 
-            .filter-section {
+            .browse-container {
+                padding: 30px 16px 50px;
+            }
+        }
+
+        @media (max-width: 520px) {
+            .project-card-top,
+            .project-card-bottom {
                 flex-direction: column;
+                align-items: flex-start;
             }
 
-            .filter-section input,
-            .filter-section select {
+            .project-budget {
+                white-space: normal;
+            }
+
+            .project-action {
                 width: 100%;
+                text-align: center;
             }
         }
     </style>
@@ -237,134 +416,181 @@ $skills = $skillQuery->fetchAll(PDO::FETCH_COLUMN);
 
 <body>
 
-<?php include '../includes/navbar.php'; ?>
+<?php include __DIR__ . "/../includes/navbar.php"; ?>
 
 <main class="browse-container">
 
-    <div class="browse-header">
-        <h1>Browse Projects</h1>
-        <p>Discover exciting AI projects and find opportunities
-           to showcase your skills.</p>
+    <div class="browse-heading">
+        <h1>Explore Projects</h1>
+        <p>Discover opportunities and find projects that match your skills.</p>
     </div>
 
-    <form method="GET" class="filter-section">
+    <div class="browse-layout">
 
-        <input
-            type="text"
-            name="search"
-            placeholder="Search projects..."
-            value="<?= htmlspecialchars($search) ?>"
-        >
+        <aside class="filter-panel">
+            <h2>Search & Filters</h2>
 
-        <select name="skill">
-            <option value="">All Skills</option>
+            <form method="GET" action="browse.php">
 
-            <?php foreach ($skills as $item): ?>
-                <option
-                    value="<?= htmlspecialchars($item) ?>"
-                    <?= $skill === $item ? 'selected' : '' ?>
-                >
-                    <?= htmlspecialchars($item) ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
-
-        <select name="sort">
-            <option value="newest" <?= $sort === 'newest' ? 'selected' : '' ?>>
-                Newest First
-            </option>
-
-            <option value="deadline" <?= $sort === 'deadline' ? 'selected' : '' ?>>
-                Deadline
-            </option>
-
-            <option value="budget_low" <?= $sort === 'budget_low' ? 'selected' : '' ?>>
-                Lowest Budget
-            </option>
-
-            <option value="budget_high" <?= $sort === 'budget_high' ? 'selected' : '' ?>>
-                Highest Budget
-            </option>
-        </select>
-
-        <button type="submit" class="search-btn">
-            Search
-        </button>
-
-    </form>
-
-    <div class="project-count">
-        <?= count($projects) ?> Projects Found
-    </div>
-
-    <div class="project-grid">
-
-        <?php if (count($projects) > 0): ?>
-
-            <?php foreach ($projects as $project): ?>
-
-                <div class="project-card">
-
-                    <span class="project-status">
-                        <?= htmlspecialchars($project['status']) ?>
-                    </span>
-
-                    <h2>
-                        <?= htmlspecialchars($project['title']) ?>
-                    </h2>
-
-                    <p class="project-description">
-                        <?= htmlspecialchars(
-                            substr($project['description'], 0, 150)
-                        ) ?>
-                        <?= strlen($project['description']) > 150 ? '...' : '' ?>
-                    </p>
-
-                    <div class="project-info">
-
-                        <div>
-                            <p class="info-label">Budget</p>
-                            <p class="info-value">
-                                <?= number_format((float)$project['budget_min'], 2) ?>
-                                -
-                                <?= number_format((float)$project['budget_max'], 2) ?>
-                            </p>
-                        </div>
-
-                        <div>
-                            <p class="info-label">Deadline</p>
-                            <p class="info-value">
-                                <?= htmlspecialchars($project['deadline']) ?>
-                            </p>
-                        </div>
-
-                    </div>
-
-                    <a
-                        href="details.php?id=<?= (int)$project['project_id'] ?>"
-                        class="view-btn"
+                <div class="filter-group">
+                    <label for="search">Search projects</label>
+                    <input
+                        type="text"
+                        id="search"
+                        name="search"
+                        placeholder="Project title or client..."
+                        value="<?= e($search) ?>"
                     >
-                        View Details
-                    </a>
+                </div>
+
+                <div class="filter-group">
+                    <label for="skill_id">Required skill</label>
+                    <select id="skill_id" name="skill_id">
+                        <option value="">All Skills</option>
+                        <?php foreach ($skills as $skill): ?>
+                            <option
+                                value="<?= (int) $skill["skill_id"] ?>"
+                                <?= ($skillId && $skillId == $skill["skill_id"]) ? "selected" : "" ?>
+                            >
+                                <?= e($skill["skill_name"]) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label for="minimum_budget">Minimum budget</label>
+                    <input
+                        type="number"
+                        id="minimum_budget"
+                        name="minimum_budget"
+                        min="0"
+                        step="0.01"
+                        placeholder="Minimum amount"
+                        value="<?= e($minimumBudget) ?>"
+                    >
+                </div>
+
+                <div class="filter-group">
+                    <label for="maximum_budget">Maximum budget</label>
+                    <input
+                        type="number"
+                        id="maximum_budget"
+                        name="maximum_budget"
+                        min="0"
+                        step="0.01"
+                        placeholder="Maximum amount"
+                        value="<?= e($maximumBudget) ?>"
+                    >
+                </div>
+
+                <div class="filter-actions">
+                    <button type="submit" class="filter-button">Apply Filters</button>
+                    <a href="browse.php" class="clear-button">Clear Filters</a>
+                </div>
+
+            </form>
+        </aside>
+
+        <section class="results-section">
+
+            <div class="results-header">
+                <h2>Available Projects</h2>
+                <span class="results-count">
+                    <?= count($projects) ?> project<?= count($projects) === 1 ? "" : "s" ?> found
+                </span>
+            </div>
+
+            <?php if (empty($projects)): ?>
+
+                <div class="empty-state">
+                    <h3>No Projects Found</h3>
+                    <p>Try changing your search terms or filters to discover more opportunities.</p>
+                </div>
+
+            <?php else: ?>
+
+                <div class="project-list">
+
+                    <?php foreach ($projects as $project): ?>
+
+                        <article class="project-card">
+
+                            <div class="project-card-top">
+                                <div>
+                                    <h3><?= e($project["project_title"]) ?></h3>
+
+                                    <div class="client-info">
+                                        Posted by <?= e($project["organization_name"] ?: $project["client_name"]) ?>
+                                        <?php if (!empty($project["country"])): ?>
+                                            · <?= e($project["country"]) ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+
+                                <div class="project-budget">
+                                    <?= number_format((float) $project["budget_min"], 2) ?>
+                                    –
+                                    <?= number_format((float) $project["budget_max"], 2) ?>
+                                </div>
+                            </div>
+
+                            <p class="project-description">
+                                <?= e(mb_strimwidth($project["project_description"], 0, 260, "...")) ?>
+                            </p>
+
+                            <div class="skill-list">
+                                <?php if (!empty($project["required_skills"])): ?>
+                                    <?php foreach (explode(",", $project["required_skills"]) as $skill): ?>
+                                        <span class="skill-tag"><?= e(trim($skill)) ?></span>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <span class="no-skills">No specific skills listed</span>
+                                <?php endif; ?>
+                            </div>
+
+                            <div class="project-meta">
+                                <span>
+                                    Deadline:
+                                    <?= $project["deadline"] ? e(date("d M Y", strtotime($project["deadline"]))) : "Not specified" ?>
+                                </span>
+
+                                <span>
+                                    Posted:
+                                    <?= e(date("d M Y", strtotime($project["created_at"]))) ?>
+                                </span>
+                            </div>
+
+                            <div class="project-card-bottom">
+
+                                <?php if ((int) $project["already_applied"] === 1): ?>
+                                    <span class="applied-label">✓ Already Applied</span>
+                                <?php else: ?>
+                                    <a
+                                        href="../proposals/submit.php?project_id=<?= (int) $project["project_id"] ?>"
+                                        class="project-action"
+                                    >
+                                        Submit Proposal
+                                    </a>
+                                <?php endif; ?>
+
+                            </div>
+
+                        </article>
+
+                    <?php endforeach; ?>
 
                 </div>
 
-            <?php endforeach; ?>
+            <?php endif; ?>
 
-        <?php else: ?>
-
-            <div class="empty-state">
-                <h2>No Projects Found</h2>
-                <p>There are no projects matching your search.</p>
-            </div>
-
-        <?php endif; ?>
+        </section>
 
     </div>
 
 </main>
 
-<?php include '../includes/footer.php'; ?>
+<?php include __DIR__ . "/../includes/footer.php"; ?>
 
 </body>
 </html>

@@ -38,12 +38,12 @@ $pageTitle = "FreelancerAI | Find AI Talent";
 
         <aside class="sidebar">
             <h3>Explore Categories</h3>
-            <a href="#">Machine Learning</a>
-            <a href="#">AI Automation</a>
-            <a href="#">Generative AI</a>
-            <a href="#">Natural Language Processing</a>
-            <a href="#">Computer Vision</a>
-            <a href="#">AI Chatbots</a>
+            <a href="auth/login.php">Machine Learning</a>
+            <a href="auth/login.php#">AI Automation</a>
+            <a href="auth/login.php">Generative AI</a>
+            <a href="auth/login.php">Natural Language Processing</a>
+            <a href="auth/login.php">Computer Vision</a>
+            <a href="auth/login.php">AI Chatbots</a>
 
             <div class="sidebar-box">
                 <h3>Are you an AI freelancer?</h3>
